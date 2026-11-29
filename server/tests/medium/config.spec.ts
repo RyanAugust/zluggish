@@ -54,6 +54,7 @@ await test('defaults and explicit bootstrap overrides are deterministic', async 
   assert.equal(result.config.storageDir, resolve(root, 'cli'));
   assert.equal(result.config.network.host, '127.0.0.1');
   assert.equal(result.config.network.api.port, 443);
+  assert.equal(result.config.network.web.port, 8080);
   assert.equal(validateConfig({ network: { host: '0.0.0.0' } }).network.host, '0.0.0.0');
   assert.equal(result.config.riderDefaults.ghosts.enabled, true);
   assert.equal(result.config.soloBlob.riders, 8);
@@ -310,6 +311,27 @@ await test('storage overrides and file paths are validated before path resolutio
   const file = resolve(root, 'not-a-directory');
   writeFileSync(file, 'state');
   await assert.rejects(loadConfig({ path, storageDir: file }), /storageDir: expected a directory/);
+});
+
+await test('ZLUGGISH_WEB_PORT overrides network.web.port and validates port values', async (t) => {
+  const root = fixture(t);
+  const path = resolve(root, 'zluggish.config.ts');
+  writeFileSync(path, 'export default { network: { web: { port: 9000 } } }');
+
+  const fromConfig = await loadConfig({ path, env: {} });
+  assert.equal(fromConfig.config.network.web.port, 9000);
+
+  const fromEnv = await loadConfig({ path, env: { ZLUGGISH_WEB_PORT: '9090' } });
+  assert.equal(fromEnv.config.network.web.port, 9090);
+
+  for (const invalid of ['', ' ', 'abc', '80.5']) {
+    const env = { ZLUGGISH_WEB_PORT: invalid };
+    await assert.rejects(loadConfig({ path, env }), /Expected integer environment value/);
+  }
+
+  for (const outOfRange of ['0', '-1', '65536']) {
+    await assert.rejects(loadConfig({ path, env: { ZLUGGISH_WEB_PORT: outOfRange } }), /network\.web\.port/);
+  }
 });
 
 await test('custom TLS files are resolved and validated without creating storage', async (t) => {

@@ -1,6 +1,6 @@
 import { t } from '#src/i18n/index';
 import type { ResolvedConfig } from '#src/config/index';
-import { ConfigError, decodeConfigInput, validateConfig } from '#src/config/index';
+import { ConfigError, decodeConfigInput, envInteger, validateConfig } from '#src/config/index';
 import { createJiti } from 'jiti';
 import { accessSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, resolve, sep } from 'node:path';
@@ -188,6 +188,13 @@ export async function loadConfig(options: LoadOptions = {}): Promise<LoadedConfi
     config = validateConfig({
       ...parsed,
       storageDir: options.storageDir ?? env.ZLUGGISH_STORAGE_DIR ?? parsed.storageDir,
+      network: {
+        ...parsed.network,
+        web: {
+          ...parsed.network.web,
+          port: envInteger(env.ZLUGGISH_WEB_PORT, parsed.network.web.port),
+        },
+      },
     });
   } catch (error) {
     if (error instanceof ConfigError) {

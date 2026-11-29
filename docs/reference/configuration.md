@@ -50,6 +50,8 @@ network: {
 },
 ```
 
+You can also override `network.web.port` at runtime with the `ZLUGGISH_WEB_PORT` environment variable (which Docker Compose also uses for port mapping).
+
 For the effect of `enabled` and `publicUrl`, see [Web app](../usage/web-app.md).
 
 ## Logging

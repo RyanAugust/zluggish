@@ -25,6 +25,7 @@ export default defineConfig({
       enabled: true,
       // Listening address; null uses network.host.
       host: null,
+      // Listening port. Can also be overridden with the ZLUGGISH_WEB_PORT environment variable.
       port: 8080,
       // The address riders open when a reverse proxy sits in front, such as 'https://zluggish.example.com'.
       // Requests are then accepted only from this exact origin, and an https address marks sign-in cookies Secure.

@@ -28,7 +28,7 @@ The server makes the `storage` directory on the first start. This directory hold
 
 Backups are saved in `storage/backups/` on the host through the existing storage mount.
 
-The [ports reference](../reference/ports.md) tells what each port is for.
+The [ports reference](../reference/ports.md) tells what each port is for. To run the web app on a different port, set `ZLUGGISH_WEB_PORT` (for example in a `.env` file alongside `docker-compose.yml`).
 
 ## Build from source
 

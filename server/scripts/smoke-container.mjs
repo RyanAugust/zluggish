@@ -112,8 +112,11 @@ writeFileSync(
 
 chmodSync(file, 0o444);
 
+const webPort = Number(process.env.ZLUGGISH_WEB_PORT ?? 28080);
+
 const child = spawn(process.execPath, ['dist/src/main.js', '--config', file], {
   stdio: ['ignore', 'pipe', 'pipe'],
+  env: { ...process.env, ZLUGGISH_WEB_PORT: String(webPort) },
 });
 
 let errors = '';
@@ -149,17 +152,17 @@ try {
     assert.ok(value);
     return value;
   }
-  const state = await fetch('http://127.0.0.1:8080/api/setup');
+  const state = await fetch(`http://127.0.0.1:${webPort}/api/setup`);
   const stateBody = await state.json();
   const webCookie = state.headers.getSetCookie().at(-1)?.split(';', 1)[0];
   const key = /Setup key: ([A-Z0-9-]+)/.exec(startupOutput)?.[1];
   assert.ok(key);
-  const setup = await fetch('http://127.0.0.1:8080/api/setup', {
+  const setup = await fetch(`http://127.0.0.1:${webPort}/api/setup`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Cookie: webCookie,
-      Origin: 'http://127.0.0.1:8080',
+      Origin: `http://127.0.0.1:${webPort}`,
       'X-CSRF-Token': stateBody.csrf,
     },
     body: JSON.stringify({
@@ -174,7 +177,7 @@ try {
   assert.equal(setup.status, 200, await setup.text());
   assert.equal((await uiRequest('/riders/add/')).status, 403);
   for (const path of ['/setup', '/manage/users/1', '/settings']) {
-    const page = await fetch(`http://127.0.0.1:8080${path}`);
+    const page = await fetch(`http://127.0.0.1:${webPort}${path}`);
     assert.equal(page.status, 200);
     assert.match(await page.text(), /assets\/index-.*\.js/);
   }

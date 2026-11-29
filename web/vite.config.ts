@@ -1,8 +1,27 @@
 import { defineConfig } from 'vite';
 import { readFileSync, readdirSync } from 'node:fs';
+import { env } from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { z } from 'zod';
+
+function webProxyTarget(raw = env.ZLUGGISH_WEB_PORT): string {
+  if (raw === undefined) {
+    return 'http://127.0.0.1:8080';
+  }
+
+  if (!/^\d+$/.test(raw)) {
+    throw new Error(`Invalid ZLUGGISH_WEB_PORT: ${raw}`);
+  }
+
+  const port = Number(raw);
+
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+    throw new Error(`Invalid ZLUGGISH_WEB_PORT: ${raw}`);
+  }
+
+  return `http://127.0.0.1:${port}`;
+}
 
 const catalogSchema = z.record(z.string(), z.string());
 
@@ -34,8 +53,9 @@ function usedMessages(directories: Array<string>): Set<string> {
   return used;
 }
 
-export default defineConfig(({ mode, isSsrBuild }) => {
+export default defineConfig(({ command, mode, isSsrBuild }) => {
   const game = mode === 'game';
+  const proxyTarget = command === 'serve' ? webProxyTarget() : 'http://127.0.0.1:8080';
 
   return {
     plugins: [
@@ -73,8 +93,8 @@ export default defineConfig(({ mode, isSsrBuild }) => {
       port: 5173,
       strictPort: true,
       proxy: {
-        '/api': 'http://127.0.0.1:8080',
-        '/health': 'http://127.0.0.1:8080',
+        '/api': proxyTarget,
+        '/health': proxyTarget,
       },
     },
     build: {

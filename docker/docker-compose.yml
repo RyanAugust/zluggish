@@ -9,7 +9,9 @@ services:
     ports:
       - 80:80
       - 443:443
-      - 8080:8080
+      - ${ZLUGGISH_WEB_PORT:-8080}:${ZLUGGISH_WEB_PORT:-8080}
       - 3024:3024/udp
       - 3025:3025
+    environment:
+      - ZLUGGISH_WEB_PORT
     restart: unless-stopped
