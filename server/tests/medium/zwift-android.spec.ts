@@ -93,6 +93,13 @@ await test('an administrator uploads a Zwift APKM in chunks and follows the buil
   assert.equal(final.status, 200);
   const { offset: finalOffset } = await final.json();
   assert.equal(finalOffset, apkm.length);
+  const retryUrl = `${session}?offset=${zwiftAndroidChunkSize}`;
+  const retry = await admin.request(retryUrl, 'PUT', finalChunk);
+  assert.equal(retry.status, 200);
+  assert.deepEqual(await retry.json(), { id, offset: apkm.length, size: apkm.length });
+  const otherSession = mediumWeb(fixture, owner);
+  const deniedRetry = await otherSession.request(retryUrl, 'PUT', finalChunk);
+  assert.equal(deniedRetry.status, 404);
 
   const settle = async () => {
     for (let attempt = 0; attempt < 200; attempt++) {

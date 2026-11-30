@@ -117,6 +117,9 @@ const make = Effect.gen(function* () {
   // Shared with the Companion patcher, beside storage: the tools can always be downloaded again.
   const toolchain = new ToolchainRepository(resolve(dirname(config.storageDir), 'tools'));
 
+  // A lost response to the final PUT can arrive again after the build owns the file.
+  const receipts = new Map<string, { owner: string; finalOffset: number; size: number }>();
+
   let activity: ZwiftAndroidActivity | null = null;
   let abort: AbortController | null = null;
   let upload: Upload | undefined;
@@ -694,6 +697,11 @@ const make = Effect.gen(function* () {
       await apk.removeTree(session.workspace);
     },
     async chunk(owner: string, id: string, offset: number, body: ReadableStream<Uint8Array>) {
+      const receipt = receipts.get(id);
+      if (receipt?.owner === owner && receipt.finalOffset === offset) {
+        return { id, offset: receipt.size, size: receipt.size };
+      }
+
       const session = current(owner, id);
       if (!Number.isSafeInteger(offset) || offset < 0 || offset > session.offset || writing) {
         throw new ApplicationError({
@@ -742,6 +750,8 @@ const make = Effect.gen(function* () {
           bytes: session.size,
         });
         void run(() => keepOriginal(session), begin('upload', steps));
+        receipts.set(id, { owner, finalOffset: offset, size: session.size });
+        setTimeout(() => receipts.delete(id), 5 * 60_000).unref();
       } finally {
         writing = false;
       }
