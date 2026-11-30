@@ -68,3 +68,13 @@ Keep the setup key private, don't share it with anybody
 ## Next steps
 
 See the [server documentation](../reference/configuration.md) for configuration, then set up the client for [Windows](clients/windows.md), [macOS](clients/macos.md) or [Android](clients/android.md).
+
+## Bare-metal install (Debian/Ubuntu with nginx)
+
+If you prefer running Zluggish natively with `systemd` behind an existing nginx installation (`sites-available` / `sites-enabled`) instead of Docker:
+
+```sh
+sudo ./scripts/install-bare-metal.sh
+```
+
+The script installs Node.js 26 and pnpm 12, builds the application into `/opt/zluggish`, configures `/etc/zluggish/zluggish.config.ts` and `/etc/zluggish/zluggish.env` (using `ZLUGGISH_WEB_PORT`), creates `zluggish.service`, and writes nginx site configs in `/etc/nginx/sites-available/`. Pass `--help` to see all non-interactive flags (`--mode`, `--domain`, `--public-url`, `--web-port`, `--advertised-ip`, `--dry-run`, etc.).
