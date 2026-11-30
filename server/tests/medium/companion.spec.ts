@@ -155,6 +155,16 @@ await test('the administrator patches the Companion app and every rider download
   const trusted = new X509Certificate(contents(apk, 'res/raw/cert-zwift-com.pem'));
   assert.equal(trusted.fingerprint256, first.certificate?.fingerprint256);
 
+  const workspace = t.mock.method(ApkRepository.prototype, 'workspace', () =>
+    Promise.reject(new Error('No space for rekey')),
+  );
+  await f.effects.runPromise(tls.rotate(crypto.randomUUID()));
+  const failedRekey = await settled(admin, 'rekey');
+  assert.equal(failedRekey.activity?.state, 'failed');
+  assert.equal(failedRekey.activity.message, 'No space for rekey');
+  assert.equal(failedRekey.app?.current, false);
+  workspace.mock.restore();
+
   // The accepted upload is kept, so the app can be built again without a new one.
   assert.deepEqual(done.original, { name: 'companion-3.91.0.apk', bytes: patched.length });
   assert.equal(await responseStatus(web.request('/api/manage/companion/rebuild', 'POST', {})), 403);

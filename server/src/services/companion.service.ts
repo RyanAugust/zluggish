@@ -694,9 +694,9 @@ const make = Effect.gen(function* () {
       return;
     }
     begin('rekey', ['sign', 'publish']);
-    const workspace = await apk.workspace();
-
+    let workspace: string | undefined;
     try {
+      workspace = await apk.workspace();
       const inside = await apk.trustedCertificates(appPath);
       const output = await sign(appPath, inside, current.pem, workspace);
       await publish(output, current.fingerprint, app.method);
@@ -707,7 +707,9 @@ const make = Effect.gen(function* () {
       });
       finish(error instanceof Error ? error.message : String(error));
     } finally {
-      await apk.removeTree(workspace);
+      if (workspace) {
+        await apk.removeTree(workspace);
+      }
     }
   }
 
