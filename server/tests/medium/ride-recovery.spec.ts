@@ -104,6 +104,31 @@ await test('a failed checkpoint writes its samples at the next one', async (t) =
   );
 });
 
+await test('an overlapping checkpoint retries the failed batch before recording newer samples', async (t) => {
+  const { f, id } = await riding(t);
+  const recovery = f.effects.runSync(RideRecoveryService);
+  const started = Promise.withResolvers<void>();
+  const append = Promise.withResolvers<void>();
+  const blocked = t.mock.method(recovery.recordings, 'append', () => {
+    started.resolve();
+    return append.promise;
+  });
+  ride(f.world, id, 0, 3);
+  const first = Effect.runPromise(recovery.checkpoint());
+  await started.promise;
+  blocked.mock.restore();
+  ride(f.world, id, 3, 5);
+  const second = Effect.runPromise(recovery.checkpoint());
+  append.reject(new Error('disk full'));
+  await Promise.all([first, second]);
+
+  const recorded = await recovery.recordings.read(Number(id));
+  assert.deepEqual(
+    recorded?.states.map((state) => state.distance),
+    [0, 30, 60, 90, 120],
+  );
+});
+
 await test('a restarted server resumes a recent ride on the same course and its ghost keeps every sample', async (t) => {
   const { f, id } = await riding(t);
   f.settings.save(f.rider.player_id, { 'ghosts.enabled': true });

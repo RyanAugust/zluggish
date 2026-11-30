@@ -40,7 +40,16 @@ const make = Effect.gen(function* () {
     timer.unref();
   }
 
-  async function checkpoint() {
+  let checkpoints = Promise.resolve();
+
+  function checkpoint() {
+    // Read each cursor after the previous checkpoint has settled, including on shutdown.
+    const next = checkpoints.then(writeCheckpoint);
+    checkpoints = next.catch(() => {});
+    return next;
+  }
+
+  async function writeCheckpoint() {
     merge();
     const appends = [];
 
@@ -52,22 +61,19 @@ const make = Effect.gen(function* () {
       if (fresh.length === 0 || newest === undefined) {
         continue;
       }
-      // Set before the write so an overlapping checkpoint does not append the same samples.
-      written.set(id, newest);
       appends.push(
-        recordings.append(Number(id), fresh).catch(() => {
-          // The next checkpoint writes these samples again, unless a newer one has already moved on.
-          if (written.get(id) === newest) {
-            if (last < 0n) {
-              written.delete(id);
-            } else {
-              written.set(id, last);
+        recordings
+          .append(Number(id), fresh)
+          .then(() => {
+            if (context.world.histories.get(id) === history) {
+              written.set(id, newest);
             }
-          }
-          context.world.lifecycle.log.warn('ride.recovery_failed', 'Ride recovery checkpoint failed', {
-            playerId: id,
-          });
-        }),
+          })
+          .catch(() => {
+            context.world.lifecycle.log.warn('ride.recovery_failed', 'Ride recovery checkpoint failed', {
+              playerId: id,
+            });
+          }),
       );
     }
 
