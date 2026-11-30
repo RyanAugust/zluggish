@@ -123,7 +123,7 @@ const make = Effect.gen(function* () {
   let activity: ZwiftAndroidActivity | null = null;
   let abort: AbortController | null = null;
   let upload: Upload | undefined;
-  let writing = false;
+  let reserved = false;
   let stagingReady = false;
   let expiry: ReturnType<typeof setTimeout> | undefined;
 
@@ -285,14 +285,20 @@ const make = Effect.gen(function* () {
     };
   }
 
-  const idle = () => activity?.state !== 'running' && !writing && !upload;
+  const idle = () => activity?.state !== 'running' && !reserved && !upload;
 
-  function requireIdle() {
+  async function whileIdle(action: () => Promise<void>) {
     if (!idle()) {
       throw new ApplicationError({
         status: 409,
         message: t('zwift_android_build_busy'),
       });
+    }
+    reserved = true;
+    try {
+      await action();
+    } finally {
+      reserved = false;
     }
   }
 
@@ -323,7 +329,7 @@ const make = Effect.gen(function* () {
         if (upload !== session) {
           return;
         }
-        if (writing) {
+        if (reserved) {
           expire(session);
 
           return;
@@ -556,7 +562,6 @@ const make = Effect.gen(function* () {
         message: t('zwift_android_upload_missing'),
       });
     }
-    requireIdle();
     const signal = begin('rebuild', await stepsFor());
     log.info('android.rebuild_started', 'Building Zwift for Zluggish from the saved upload', { upload: saved.name });
     void run(() => Promise.resolve(resolve(originalsFolder, saved.id, 'upload')), signal);
@@ -564,7 +569,6 @@ const make = Effect.gen(function* () {
 
   /** Fetch the latest release from APKPure into a new saved upload, then build it like an upload. */
   async function startDownload() {
-    requireIdle();
     serverCertificate();
     const signal = begin('download', ['download', ...(await stepsFor())]);
 
@@ -617,7 +621,7 @@ const make = Effect.gen(function* () {
       if (!app || !idle() || app.certificate === fingerprint()) {
         return;
       }
-      await startRebuild();
+      await whileIdle(startRebuild);
     })().catch((error: unknown) => {
       log.warn('android.rebuild_skipped', 'Could not rebuild Zwift for Zluggish for the new certificate', {
         error: message(error),
@@ -660,14 +664,14 @@ const make = Effect.gen(function* () {
           }),
         });
       }
-      if (activity?.state === 'running' || writing) {
+      if (activity?.state === 'running' || reserved) {
         throw new ApplicationError({
           status: 409,
           message: t('zwift_android_build_busy'),
         });
       }
 
-      writing = true;
+      reserved = true;
       try {
         // A newer upload replaces one left behind, such as by a reloaded page.
         if (upload) {
@@ -681,12 +685,12 @@ const make = Effect.gen(function* () {
 
         return sessionStatus(upload);
       } finally {
-        writing = false;
+        reserved = false;
       }
     },
     async cancel(owner: string, id: string) {
       const session = current(owner, id);
-      if (writing) {
+      if (reserved) {
         throw new ApplicationError({
           status: 409,
           message: t('zwift_android_upload_cancellation_blocked'),
@@ -703,7 +707,7 @@ const make = Effect.gen(function* () {
       }
 
       const session = current(owner, id);
-      if (!Number.isSafeInteger(offset) || offset < 0 || offset > session.offset || writing) {
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset > session.offset || reserved) {
         throw new ApplicationError({
           status: 409,
           message: t('zwift_android_upload_offset_conflict'),
@@ -713,7 +717,7 @@ const make = Effect.gen(function* () {
         return sessionStatus(session);
       }
 
-      writing = true;
+      reserved = true;
       const file = resolve(session.workspace, 'chunk');
       try {
         const expected = Math.min(zwiftAndroidChunkSize, session.size - offset);
@@ -729,7 +733,7 @@ const make = Effect.gen(function* () {
         try {
           await files.removeAsync(file);
         } finally {
-          writing = false;
+          reserved = false;
         }
       }
 
@@ -740,7 +744,7 @@ const make = Effect.gen(function* () {
       }
 
       // Hold off other requests until the build has taken over from the upload.
-      writing = true;
+      reserved = true;
       try {
         const steps = await stepsFor();
         clearTimeout(expiry);
@@ -753,21 +757,21 @@ const make = Effect.gen(function* () {
         receipts.set(id, { owner, finalOffset: offset, size: session.size });
         setTimeout(() => receipts.delete(id), 5 * 60_000).unref();
       } finally {
-        writing = false;
+        reserved = false;
       }
 
       return sessionStatus(session);
     },
     /** Download the latest release from APKPure and build it. */
     async fetchLatest() {
-      await startDownload();
+      await whileIdle(startDownload);
 
       return adminStatus();
     },
     /** Build the app again from the saved original, as after a certificate change. */
     async rebuild() {
       serverCertificate();
-      await startRebuild();
+      await whileIdle(startRebuild);
 
       return adminStatus();
     },
@@ -777,10 +781,11 @@ const make = Effect.gen(function* () {
       return adminStatus();
     },
     async remove() {
-      requireIdle();
-      await files.removeAsync(appPath);
-      await files.removeAsync(metaPath);
-      log.info('android.removed', 'Removed Zwift for Zluggish from this server');
+      await whileIdle(async () => {
+        await files.removeAsync(appPath);
+        await files.removeAsync(metaPath);
+        log.info('android.removed', 'Removed Zwift for Zluggish from this server');
+      });
 
       return adminStatus();
     },

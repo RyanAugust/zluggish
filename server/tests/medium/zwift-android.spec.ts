@@ -1,6 +1,7 @@
 import { ManagementService } from '#src/services/management.service';
 import { TlsService } from '#src/services/tls.service';
-import { zwiftAndroidChunkSize } from '#src/services/zwift-android.service';
+import { ToolchainRepository } from '#src/repositories/toolchain.repository';
+import { ZwiftAndroidService, zwiftAndroidChunkSize } from '#src/services/zwift-android.service';
 import { mediumWeb } from '#tests/medium/support';
 import { binaryManifest, zip } from '#tests/support/apk';
 import { runtimeFixture } from '#tests/support/runtime';
@@ -149,4 +150,28 @@ await test('an administrator uploads a Zwift APKM in chunks and follows the buil
   assert.deepEqual(await cancelled.json(), { cancelled: true });
   const gone = await admin.request(`${secondUrl}?offset=0`, 'PUT', firstChunk);
   assert.equal(gone.status, 404);
+});
+
+await test('Android build preparation owns admission and releases it on failure', async (t) => {
+  const fixture = runtimeFixture(t);
+  await fixture.effects.runPromise(fixture.effects.runSync(TlsService).start());
+  const android = fixture.effects.runSync(ZwiftAndroidService);
+  const started = Promise.withResolvers<void>();
+  const check = Promise.withResolvers<never>();
+  const probe = t.mock.method(ToolchainRepository.prototype, 'state', () => {
+    started.resolve();
+    return check.promise;
+  });
+  const download = android.fetchLatest();
+  await started.promise;
+  try {
+    await assert.rejects(android.begin('rider', 'game.apkm', 1), { status: 409 });
+    await assert.rejects(android.remove(), { status: 409 });
+  } finally {
+    probe.mock.restore();
+    check.reject(new Error('toolchain unavailable'));
+    await assert.rejects(download, /toolchain unavailable/);
+  }
+  const upload = await android.begin('rider', 'game.apkm', 1);
+  await android.cancel('rider', upload.id);
 });
